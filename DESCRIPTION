@@ -1,7 +1,7 @@
 Package: landisR.bda
 Type: Package
 Title: Base Biological Disturbance Agents for landisR
-Version: 0.0.0.9013
+Version: 0.0.0.9019
 Authors@R: person("Yan", "Boulanger", email = "yan.boulanger@nrcan.gc.ca", role = c("aut", "cre"))
 Description: Implements outbreaks and spatial dispersal for one or more agents from the
     LANDIS-II 4.0.1 Base Biological Disturbance Agent extension. It evaluates
@@ -10,6 +10,9 @@ Description: Implements outbreaks and spatial dispersal for one or more agents f
 License: Apache License (>= 2)
 Encoding: UTF-8
 Depends: R (>= 4.3.0)
-Imports: landisR (>= 0.1.0.9015), Rcpp
-LinkingTo: landisR (>= 0.1.0.9015), Rcpp
+Imports: landisR (>= 0.1.0.9023), Rcpp
+LinkingTo: landisR (>= 0.1.0.9023), Rcpp
 NeedsCompilation: yes
+Packaged: 2026-11-20 00:20:46 UTC; agent
+Author: Yan Boulanger [aut, cre]
+Maintainer: Yan Boulanger <yan.boulanger@nrcan.gc.ca>

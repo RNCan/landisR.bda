@@ -56,6 +56,35 @@ native site variable used by Base BDA 4.0.1 for harvest modifiers. The
 optional `bda_disturbance_source(harvest, "harvest")` bridge supplies
 complete cohort removals when requested.
 
+## Scheduled parameters
+
+`bda_parameter_schedule()` accepts partial updates by simulation year.
+Pass the result as `parameter_schedule` to `bda_build()` or `bda_read()`.
+For a 10-year timestep, updates at year 15 take effect at year 20
+and persist until another update changes the same field.
+
+```r
+schedule <- bda_parameter_schedule(
+  agents = data.frame(year = 15L, agent = "Agent_sapin",
+    OutbreakPattern = "CyclicNormal", Mean = 30, StDev = 4, MaxROS = 3L),
+  species = data.frame(year = 15L, agent = "Agent_sapin", species = "ABIE.BAL",
+    vulnerable_host_age = 45L, vulnerable_host_vuln = 0.80)
+)
+bda <- bda_build(timestep = 10L, agents = agents, species = hotes,
+                 parameter_schedule = schedule)
+```
+
+Agent updates can change `BDPCalibrator`, `OutbreakPattern`, `Mean`,
+`StDev`, `MinROS`, `MaxROS`, and the `IntensityClass2_BDP` and
+`IntensityClass3_BDP` thresholds. Provide `MinInterval` and `MaxInterval`
+when selecting `CyclicUniform` for the first time. Host updates can change
+the six ages and the six SRD or vulnerability coefficients for configured hosts.
+Use `NA` to retain the current value of a field.
+
+Calendar changes apply to the next draw, so a pending outbreak keeps its
+previously drawn interval. Year-zero settings apply to the initial draw.
+Use the normal checkpoint API to continue with the same schedule.
+
 ## Multiple agents
 
 Put the first agent file on the `BDAInputFiles` line and each additional

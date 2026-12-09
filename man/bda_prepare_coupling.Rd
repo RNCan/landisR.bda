@@ -16,7 +16,8 @@ bda_prepare_coupling(simulation, parameters, trace_cells = integer(),
 \code{extension}.}
 \description{Draws the first outbreak interval for each agent in file order at year
 zero, before an earlier-running disturbance can consume random words.
-The calendar and shared Boolean cache then travel with the extension state.}
+Any scheduled changes at year zero apply to this draw. The calendar and
+shared Boolean cache then travel with the extension state.}
 \details{Use the returned simulation and extension together in
 \code{landisR::landis_sim()}. Place the extension at the desired position in the
 disturbance list. Resume with the saved simulation and extension state

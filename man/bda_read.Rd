@@ -1,11 +1,13 @@
 \name{bda_read}
 \alias{bda_read}
 \title{Read LANDIS-II Base BDA input}
-\usage{bda_read(path, scenario_directory = dirname(path))}
+\usage{bda_read(path, scenario_directory = dirname(path), parameter_schedule = NULL)}
 \arguments{
 \item{path}{Path to the \code{Base BDA} input file.}
 \item{scenario_directory}{Working directory of the LANDIS-II scenario. Relative
   agent paths are resolved from this location.}
+\item{parameter_schedule}{Optional result of \code{bda_parameter_schedule()}.
+  Schedule agent and species names must match those in the imported input files.}
 }
 \value{Base BDA parameters for \code{bda_extension()}.}
 \description{Reads one or more agents for Base BDA 4.0.1. The port covers

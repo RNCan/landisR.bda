@@ -17,8 +17,13 @@ bda_build_text <- function(x) {
   as.character(x)
 }
 
+bda_host_columns <- c("minor_host_age", "minor_host_srd",
+  "secondary_host_age", "secondary_host_srd", "primary_host_age", "primary_host_srd",
+  "resistant_host_age", "resistant_host_vuln", "tolerant_host_age", "tolerant_host_vuln",
+  "vulnerable_host_age", "vulnerable_host_vuln")
+
 bda_build <- function(timestep, agents, species, ecoregions = NULL,
-                      modifiers = NULL, ignored_species = NULL) {
+                      modifiers = NULL, ignored_species = NULL, parameter_schedule = NULL) {
   if (length(timestep) != 1L)
     stop("Timestep must contain exactly one value.", call. = FALSE)
   timestep <- bda_number(bda_build_text(timestep), "Timestep", 1, integer = TRUE)
@@ -41,10 +46,7 @@ bda_build <- function(timestep, agents, species, ecoregions = NULL,
                   logical(1L))))
     stop("agents columns must contain scalar values.", call. = FALSE)
 
-  species_columns <- c("species", "minor_host_age", "minor_host_srd",
-    "secondary_host_age", "secondary_host_srd", "primary_host_age", "primary_host_srd",
-    "resistant_host_age", "resistant_host_vuln", "tolerant_host_age", "tolerant_host_vuln",
-    "vulnerable_host_age", "vulnerable_host_vuln", "cfs_conifer")
+  species_columns <- c("species", bda_host_columns, "cfs_conifer")
   bda_build_table(species, c("agent", species_columns), "species", agents$agent)
   if (!is.null(ecoregions))
     bda_build_table(ecoregions, c("agent", "ecoregion", "modifier"), "ecoregions", agents$agent)
@@ -99,5 +101,5 @@ bda_build <- function(timestep, agents, species, ecoregions = NULL,
               list("IgnoredSpecies"), as.list(ignored))
     bda_agent_from_rows(rows)
   })
-  bda_parameter_set(params, timestep)
+  bda_parameter_set(params, timestep, parameter_schedule)
 }

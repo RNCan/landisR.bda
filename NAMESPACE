@@ -11,3 +11,4 @@ export(bda_disturbance_source)
 export(bda_prepare_coupling)
 
 export(bda_build)
+export(bda_parameter_schedule)

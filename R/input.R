@@ -143,7 +143,7 @@ bda_agent_from_rows <- function(rows) {
        species = values, ignored = ignored, eco = eco, modifiers = modifiers)
 }
 
-bda_read <- function(path, scenario_directory = dirname(path)) {
+bda_read <- function(path, scenario_directory = dirname(path), parameter_schedule = NULL) {
   rows <- bda_tokens(path)
   if (bda_value(rows, "LandisData") != "Base BDA")
     stop("Expected LandisData Base BDA.", call. = FALSE)
@@ -157,18 +157,20 @@ bda_read <- function(path, scenario_directory = dirname(path)) {
   relative <- !grepl("^(/|[A-Za-z]:/)", refs)
   refs[relative] <- file.path(scenario_directory, refs[relative])
   timestep <- bda_number(bda_value(rows[seq_len(i)], "Timestep"), "Timestep", 1, integer = TRUE)
-  bda_parameter_set(lapply(refs, bda_read_agent), timestep)
+  bda_parameter_set(lapply(refs, bda_read_agent), timestep, parameter_schedule)
 }
 
-bda_parameter_set <- function(agents, timestep) {
+bda_parameter_set <- function(agents, timestep, parameter_schedule = NULL) {
   agents <- lapply(agents, function(agent) {
     agent$timestep <- timestep
     class(agent) <- "landisR_bda_parameters"
     agent
   })
-  if (length(agents) == 1L) return(agents[[1L]])
   names(agents) <- vapply(agents, `[[`, character(1L), "agent")
   if (anyDuplicated(names(agents))) stop("Base BDA agent names must be distinct.", call. = FALSE)
+  if (!is.null(parameter_schedule))
+    agents <- bda_attach_parameter_schedule(agents, parameter_schedule)
+  if (length(agents) == 1L) return(agents[[1L]])
   structure(list(timestep = timestep, agents = agents),
             class = c("landisR_bda_multi_parameters", "landisR_bda_parameters"))
 }

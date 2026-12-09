@@ -3,7 +3,7 @@
 \title{Build Base BDA parameters from R tables}
 \usage{
 bda_build(timestep, agents, species, ecoregions = NULL,
-  modifiers = NULL, ignored_species = NULL)
+  modifiers = NULL, ignored_species = NULL, parameter_schedule = NULL)
 }
 \arguments{
 \item{timestep}{Positive whole number in years, matching the succession step.}
@@ -40,6 +40,8 @@ bda_build(timestep, agents, species, ecoregions = NULL,
   is a list-column of character vectors or a column of pipe-delimited
   strings for CSV, for example \code{"FireSeverity3|CUT"}.}
 \item{ignored_species}{Optional table with \code{agent} and \code{species}.}
+\item{parameter_schedule}{Optional result of \code{bda_parameter_schedule()}
+  for changes to agent and host parameters by simulation year.}
 }
 \description{Builds a Base BDA parameter set from data frames.
 Tables can be created in R or read from CSV. Agent, species and ecoregion
@@ -47,7 +49,7 @@ names must match their definitions in the parameter tables and project.}
 \value{Base BDA parameters for \code{bda_prepare_coupling()} or
 \code{bda_extension()}. The initial calendar consumes random draws in
 the row order of \code{agents}.}
-\seealso{\code{bda_read()}, \code{bda_prepare_coupling()}}
+\seealso{\code{bda_read()}, \code{bda_parameter_schedule()}, \code{bda_prepare_coupling()}}
 \examples{
 agents <- data.frame(agent = "budworm", BDPCalibrator = 1L, SRDMode = "mean",
   OutbreakPattern = "CyclicUniform", MinInterval = 10, MaxInterval = 20,

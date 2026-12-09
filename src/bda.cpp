@@ -545,7 +545,11 @@ List bda_step_cpp(const List& forest, const List& config, const List& schedule,
   }
   const auto rng_after_neighbors = rng.draws;
   const NumericVector thresholds = config["thresholds"];
-  Cohorts survivors, killed;
+  Cohorts survivors, killed, requests;
+  const bool journal = topology.containsElementNamed("pnet_callback_journal") &&
+    as<bool>(topology["pnet_callback_journal"]);
+  std::vector<int> visit, requested;
+  int visit_id = 0;
   std::vector<int> damaged, severity, dead_count, cfs_count;
   std::vector<double> dead_biomass;
   std::vector<int> trace_ids, map_severity, map_srd, map_nrd, map_bdp;
@@ -569,6 +573,7 @@ List bda_step_cpp(const List& forest, const List& config, const List& schedule,
       int cfs = 0;
       double removed = 0;
       death.assign(last - first, false);
+      if (journal) ++visit_id;
       for (int j = first; j < last; ++j) {
         const int sp = species[j];
         for (int grade = 0; grade < 3; ++grade) {
@@ -576,6 +581,11 @@ List bda_step_cpp(const List& forest, const List& config, const List& schedule,
             death[j-first] = true;
             break;
           }
+        }
+        if (journal) {
+          requests.append(ids[i], sp, ages[j], biomass[j]);
+          visit.push_back(visit_id);
+          requested.push_back(death[j-first] ? static_cast<int>(biomass[j]) : 0);
         }
         if (death[j-first]) {
           ++deaths;
@@ -627,6 +637,14 @@ List bda_step_cpp(const List& forest, const List& config, const List& schedule,
                                   _["bdp_code"] = map_bdp, _["srd"] = trace_srd,
                                   _["modified_srd"] = trace_modified, _["nrd"] = trace_nrd,
                                   _["bdp"] = trace_bdp, _["uniform"] = trace_draw));
+  if (journal) {
+    List event = output["event"];
+    DataFrame q = requests.table();
+    q.push_back(visit, "visit");
+    q.push_back(requested, "requested");
+    event["cohort_requests"] = q;
+    output["event"] = event;
+  }
   output["survivors"] = survivors.table();
   if (spatial) {
     next_schedule["previous_zone"] = wrap(next_zone);

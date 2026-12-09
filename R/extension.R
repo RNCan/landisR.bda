@@ -109,11 +109,13 @@ bda_prepare_coupling <- function(simulation, parameters, trace_cells = integer()
   extension <- bda_extension(parameters, trace_cells, trace_calendar, trace_dispersal)
   bda_check_initial_simulation(simulation, parameters)
   initial <- if (is.null(parameters$agents))
-    bda_prime_cpp(parameters, simulation$landis_rng, trace_calendar)
+    bda_prime_cpp(bda_parameters_at(parameters, 0L), simulation$landis_rng, trace_calendar)
   else
     bda_prime_agents(parameters$agents, simulation$landis_rng, trace_calendar)
   simulation$landis_rng <- initial$rng
   extension$initialize <- bda_prepared_initializer(extension$initialize, initial)
+  # Already prepared explicitly; do not offer a second initialization.
+  attr(extension, "landis_prepare") <- NULL
   list(simulation = simulation, extension = extension)
 }
 
@@ -128,6 +130,27 @@ bda_prepared_initializer <- function(initialize, initial) {
     state$schedule <- initial$schedule
     if (!is.null(initial$calendar)) state$calendar <- list("0" = list(initial$calendar))
     state
+  }
+}
+
+# Optional generic initialization protocol for coupled orchestrators. The
+# ordinary Core path ignores this attribute and retains lazy initialization.
+.bda_offer_prepare <- function(extension, parameters, trace_calendar) {
+  attr(extension, "landis_prepare") <- .bda_prepare_hook(extension$initialize, parameters, trace_calendar)
+  landisR::landis_disturbance_producer(extension, "bda", segmented = !is.null(parameters$agents),
+    update_state=.bda_boundary_hook(parameters))
+}
+.bda_prepare_hook <- function(initialize, parameters, trace_calendar) {
+  force(parameters); force(trace_calendar); force(initialize)
+  function(simulation) {
+    bda_check_initial_simulation(simulation, parameters)
+    if (simulation$year != 0L) stop("BDA preparation requires year zero.")
+    initial <- if (is.null(parameters$agents))
+      bda_prime_cpp(bda_parameters_at(parameters, 0L), simulation$landis_rng, trace_calendar)
+    else bda_prime_agents(parameters$agents, simulation$landis_rng, trace_calendar)
+    simulation$landis_rng <- initial$rng
+    list(state = bda_prepared_initializer(initialize, initial)(simulation),
+         rng = initial$rng)
   }
 }
 
@@ -148,7 +171,9 @@ bda_extension <- function(parameters, trace_cells = integer(), trace_calendar = 
   force(trace_calendar)
   force(trace_dispersal)
   if (!is.null(parameters$agents))
-    return(bda_multi_extension(parameters, trace_cells, trace_calendar, trace_dispersal))
+    return(.bda_offer_prepare(
+      bda_multi_extension(parameters, trace_cells, trace_calendar, trace_dispersal),
+      parameters, trace_calendar))
 
   history <- bda_initial_history(list(parameters), parameters$agent)
   initialize <- function(simulation) {
@@ -157,15 +182,23 @@ bda_extension <- function(parameters, trace_cells = integer(), trace_calendar = 
     state
   }
   step <- function(simulation, state, year) {
-    result <- bda_run_agent(simulation, parameters, state$schedule, state$topology, year,
+    effective <- parameters
+    topology <- state$topology
+    if(!is.null(state$parameter_override)) {
+      effective <- bda_parameters_at(state$parameter_override[[1L]],year)
+      topology <- .bda_boundary_hosts(topology,effective,simulation)
+    }
+    result <- bda_run_agent(simulation, effective, state$schedule, topology, year,
                             trace_calendar, trace_dispersal, state$history)
     state$schedule <- result$schedule
     if (trace_calendar) state$calendar[[as.character(year)]] <- result$calendar
     state$history <- bda_update_history(state$history, result$event, state$topology$index)
-    list(simulation = result$simulation, state = state, events = result$event)
+    out <- list(simulation = result$simulation, state = state, events = result$event)
+    if(isTRUE(simulation$pnet_callback_journal)) out$cohort_requests <- .bda_pnet_requests(list(result$event))
+    out
   }
-  structure(landisR::landis_extension(step, initialize, type = "disturbance"),
-            progress_label = "Base BDA")
+  .bda_offer_prepare(structure(landisR::landis_extension(step, initialize, type = "disturbance"),
+            progress_label = "Base BDA"), parameters, trace_calendar)
 }
 
 bda_run_agent <- function(simulation, parameters, schedule, topology, year,
@@ -175,6 +208,29 @@ bda_run_agent <- function(simulation, parameters, schedule, topology, year,
     report(fraction, paste0(parameters$agent, ": ", label))
   if (!is.null(progress)) progress(0.01, "Reading hosts")
   forest <- landisR::landis_csr(simulation)
+  initial_calendar <- NULL
+  initial_offset <- NULL
+  if (!is.null(attr(parameters, "parameter_timeline", exact = TRUE))) {
+    # Single-agent runs can prime lazily. The first draw still uses the
+    # initial year's settings, even if the first step changes the pattern.
+    if (!schedule$initialized) {
+      initial_year <- year - parameters$timestep
+      initial_offset <- simulation$landis_rng$offset
+      initial <- bda_prime_cpp(bda_parameters_at(parameters, initial_year),
+                                simulation$landis_rng, trace_calendar, year = initial_year)
+      schedule <- initial$schedule
+      simulation$landis_rng <- initial$rng
+      if (trace_calendar) initial_calendar <- list(initial$calendar)
+    }
+    effective <- bda_parameters_at(parameters, year)
+    if (!identical(effective$species, parameters$species)) {
+      rows <- match(rownames(effective$species), forest$species)
+      topology$parameters[rows, ] <- effective$species
+    }
+    parameters <- effective
+  }
+  journal <- isTRUE(simulation$pnet_callback_journal)
+  if(journal) topology$pnet_callback_journal <- TRUE
   disturbances <- simulation$bda_disturbances
   if (!is.null(history) && length(history$position)) disturbances$bda <- history
   result <- landisR::landis_progress_native(progress, 0.05, 0.84,
@@ -183,9 +239,17 @@ bda_run_agent <- function(simulation, parameters, schedule, topology, year,
   event <- result$event
   simulation$landis_rng <- result$rng
   if (!is.null(event)) {
+    if (!is.null(initial_offset)) event$offsets[["before"]] <- initial_offset
     event$year <- as.integer(year)
     event$agent <- parameters$agent
     event$cohorts_killed$species <- forest$species[event$cohorts_killed$species]
+    if(journal) {
+      q <- event$cohort_requests
+      if(!is.data.frame(q)) stop("Missing BDA native cohort requests.")
+      event$cohort_requests <- data.frame(visit=as.integer(q$visit),cell_id=as.integer(q$cell_id),
+        species=forest$species[q$species],age=as.integer(q$age),above=as.integer(q$biomass),
+        requested=as.integer(q$requested),prescription=rep("",nrow(q)))
+    }
     event$dimensions <- c(forest$nrow, forest$ncol)
     event$active_cells <- length(forest$cell_id)
     if (nrow(event$sites)) {
@@ -203,7 +267,8 @@ bda_run_agent <- function(simulation, parameters, schedule, topology, year,
   }
   if (!is.null(progress)) progress(0.98, "Updating outbreak history")
   list(simulation = simulation, schedule = result$schedule, event = event,
-       calendar = result$calendar, pulse = result$pulse)
+       calendar = if (is.null(initial_calendar)) result$calendar else
+         c(initial_calendar, result$calendar), pulse = result$pulse)
 }
 
 bda_maps <- function(event) {
@@ -297,4 +362,28 @@ bda_calendar <- function(run, extension = "bda") {
   if (!length(entries)) return(data.frame())
   rows <- do.call(c, unname(entries))
   do.call(rbind, lapply(rows, as.data.frame))
+}
+
+# Future-only replacement: initial/previously sampled intervals are never redrawn.
+.bda_boundary_hook <- function(parameters) {
+  force(parameters)
+  function(state,simulation,schedule) {
+    year <- simulation$year
+    if(year<=0L) stop("Update BDA after the first completed step; use parameter_schedule at initialization.")
+    if(!inherits(schedule,"landisR_bda_parameter_schedule")) stop("Use bda_parameter_schedule().")
+    years <- c(schedule$agents$year,schedule$species$year)
+    if(!length(years)||any(years<=year|years>simulation$project$canonical$duration)) stop("BDA schedule must contain future simulation years only.")
+    agents <- state$parameter_override
+    if(is.null(agents)) agents <- if(is.null(parameters$agents)) setNames(list(parameters),parameters$agent) else parameters$agents
+    agents <- lapply(agents,function(a) {a <- bda_parameters_at(a,year);attr(a,"parameter_timeline") <- NULL;a})
+    state$parameter_override <- bda_attach_parameter_schedule(agents,schedule)
+    state
+  }
+}
+.bda_boundary_hosts <- function(topology,parameters,simulation) {
+  species <- landisR::landis_csr(simulation)$species
+  rows <- match(rownames(parameters$species),species)
+  if(anyNA(rows)) stop("Invalid scheduled BDA hosts.")
+  topology$parameters[rows,] <- parameters$species
+  topology
 }
