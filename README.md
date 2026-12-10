@@ -1,5 +1,7 @@
 # landisR.bda
 
+[![R-CMD-check](https://github.com/RNCan/landisR.bda/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/RNCan/landisR.bda/actions/workflows/R-CMD-check.yaml)
+
 Base BDA 4.0.1 port for landisR 0.1.0.9011 and
 landisR.succession.biomass 0.1.0.9002 for full coupled parity.
 
